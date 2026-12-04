@@ -89,4 +89,60 @@ void main() {
     final finishedChildSpan = tracer.finishSpan(spanId: '');
     expect(finishedChildSpan, isNull);
   });
+  test('failSpan returns null for a nonexistent span ID', () {
+    final stackTrace = StackTrace.current;
+    final failedSpan = tracer.failSpan(
+      error: 'No span id found',
+      spanId: '',
+      stackTrace: stackTrace,
+    );
+    expect(failedSpan, isNull);
+  });
+  test('failSpan captures error details correctly', () {
+    final tracerSpan = tracer.startRootSpan(name: 'hey');
+    final tracerChildSpan = tracer.startChildSpan(
+      traceContext: TraceContext(
+        traceId: tracerSpan.traceId,
+        parentSpanId: tracerSpan.spanId,
+      ),
+      name: 'Hey 2',
+    );
+    final stackTrace = StackTrace.current;
+    final failedSpan = tracer.failSpan(
+      spanId: tracerChildSpan.spanId,
+      error: FormatException('Invalid number'),
+      stackTrace: stackTrace,
+    );
+    expect(failedSpan?.endTime, isNotNull);
+    expect(failedSpan?.status, SpanStatus.error);
+    expect(failedSpan?.errorType, "FormatException");
+    expect(failedSpan?.errorMessage, "FormatException: Invalid number");
+    expect(failedSpan?.stackTrace, same(stackTrace));
+  });
+  test('failSpan preserves an already completed span', () {
+    final tracerSpan = tracer.startRootSpan(name: 'hey');
+    final tracerChildSpan = tracer.startChildSpan(
+      traceContext: TraceContext(
+        traceId: tracerSpan.traceId,
+        parentSpanId: tracerSpan.spanId,
+      ),
+      name: 'Hey 2',
+    );
+
+    expect(tracerChildSpan.status, SpanStatus.running);
+    expect(tracerChildSpan.parentSpanId, tracerSpan.spanId);
+    expect(tracerChildSpan.traceId, tracerSpan.traceId);
+    expect(tracerChildSpan.spanId, isNot(tracerSpan.spanId));
+    final finishedSpan = tracer.finishSpan(spanId: tracerChildSpan.spanId);
+    expect(finishedSpan?.status, SpanStatus.success);
+    expect(finishedSpan?.endTime, isNotNull);
+    final stackTrace = StackTrace.current;
+    final failedSpan = tracer.failSpan(
+      spanId: tracerChildSpan.spanId,
+      error: FormatException('Invalid number'),
+      stackTrace: stackTrace,
+    );
+    expect(failedSpan?.status, SpanStatus.success);
+    expect(failedSpan?.endTime, finishedSpan?.endTime);
+  });
 }
