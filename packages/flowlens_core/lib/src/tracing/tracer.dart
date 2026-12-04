@@ -53,4 +53,27 @@ class Tracer {
     _spans[spanId] = updatedSpan;
     return updatedSpan;
   }
+
+  Span? failSpan({
+    required String spanId,
+    required Object error,
+    required StackTrace stackTrace,
+  }) {
+    final span = _spans[spanId];
+    if (span == null) {
+      return null;
+    }
+    if (span.status != SpanStatus.running) {
+      return span;
+    }
+    final updatedSpan = span.copyWith(
+      status: SpanStatus.error,
+      endTime: DateTime.now(),
+      errorMessage: error.toString(),
+      stackTrace: stackTrace,
+      errorType: error.runtimeType.toString(),
+    );
+    _spans[spanId] = updatedSpan;
+    return updatedSpan;
+  }
 }
